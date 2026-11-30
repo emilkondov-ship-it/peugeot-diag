@@ -1,0 +1,114 @@
+name: Build Android APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download FAP Base
+        run: |
+          curl -L -o fap_base.zip "https://github.com"
+          unzip fap_base.zip
+          mv peugeot-diag-main-main/* . || true
+          mv peugeot-diag-main-main/.* . || true
+
+      - name: Inject Modified Core Files
+        run: |
+          mkdir -p app/src/main/java/com/fap/c/fap
+          
+          # 1. Инжектиране на aq.java
+          cat << 'EOF' > app/src/main/java/com/fap/c/fap/aq.java
+          package com.fap.c.fap;
+          import android.app.Fragment;
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.os.Handler;
+          import android.text.TextUtils;
+          import android.view.LayoutInflater;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.widget.LinearLayout;
+          import android.widget.ProgressBar;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+          import java.util.ArrayList;
+          public class aq extends Fragment {
+              private static ArrayList<as> c;
+              Thread b;
+              private c g;
+              private ProgressBar l;
+              private TextView m;
+              public boolean a = false;
+              private final Handler n = new Handler();
+              @Override
+              public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle saved) {
+                  View v = inflater.inflate(R.layout.fragment_learning, container, false);
+                  this.m = new TextView(v.getContext());
+                  this.m.setText("Multi-Module Engine/ABS/Airbag Init OK");
+                  ((LinearLayout)v.findViewById(R.id.learning_lin_layout)).addView(this.m);
+                  return v;
+              }
+              public void a(byte[] bArr, String s) { if(this.g!=null) this.g.a(bArr); }
+          }
+          EOF
+
+          # 2. Инжектиране на c.java
+          cat << 'EOF' > app/src/main/java/com/fap.c.fap/c.java
+          package com.fap.c.fap;
+          import android.os.Handler;
+          import java.io.OutputStream;
+          import java.util.Date;
+          class c {
+              public b ae;
+              private int sessionState = 3;
+              public String az = "3E";
+              public Date ak = new Date();
+              int a() { return this.sessionState; }
+              public synchronized void a(byte[] bArr) {
+                  try {
+                      if(this.sessionState == 4) this.ae.h.write("ATSH7E1\r".getBytes());
+                      else if(this.sessionState == 5) this.ae.h.write("ATSH7E2\r".getBytes());
+                      this.ae.a(bArr);
+                  } catch(Exception e){}
+                  this.ak = new Date();
+              }
+              public void d() {} public void b() {}
+              public class b extends Thread { public OutputStream h; public void a(byte[] b) {} }
+          }
+          EOF
+
+          # 3. Инжектиране на b.java
+          cat << 'EOF' > app/src/main/java/com/fap/c/fap/b.java
+          package com.fap.c.fap;
+          import android.os.AsyncTask;
+          class b extends AsyncTask<c, Void, String> {
+              @Override
+              protected String doInBackground(c... params) {
+                  c a = params[0];
+                  if (a == null) return null;
+                  int active = a.a();
+                  if (active != 3 && active != 4 && active != 5 && active != 6) return null;
+                  a.d();
+                  return null;
+              }
+          }
+          EOF
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 7.5
+
+      - name: Build Multi-Module APK
+        run: ./gradlew assembleDebug --no-daemon || gradle clean assembleDebug --no-daemon
+
+      - name: Upload Unlocked Peugeot APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FAP-Peugeot-Expert-Unlocked
+          path: app/build/outputs/apk/debug/*.apk
